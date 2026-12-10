@@ -30,6 +30,13 @@ for p in (_tests_dir, _repo_root, _addon_root):
     if s not in sys.path:
         sys.path.insert(0, s)
 
+# Bundled wheels (nodebpy) are installed by Blender's extension system; outside it, import them
+# straight from the .whl (a zip).
+for wheel in sorted((_addon_root / "wheels").glob("*.whl")):
+    s = str(wheel)
+    if s not in sys.path:
+        sys.path.insert(0, s)
+
 # ---- Run tests ---------------------------------------------------------------
 
 if __name__ == "__main__":

@@ -17,6 +17,52 @@ def _redraw_viewports(_self, context):
                 area.tag_redraw()
 
 
+def _get_corner_radius(self):
+    from ..utilities.sticker_pen_utilities import selected_corner_radius
+
+    obj = self.id_data
+    return selected_corner_radius(obj)[1] if obj.type == "MESH" else 0.0
+
+
+def _set_corner_radius(self, value):
+    from ..utilities.sticker_pen_utilities import set_selected_corner_radius
+
+    obj = self.id_data
+    if obj.type == "MESH":
+        set_selected_corner_radius(obj, value)
+        obj.update_tag()
+
+
+def _sticker_modifiers(obj):
+    from ..utilities import sticker_nodes
+
+    names = (sticker_nodes.CAGE_MODIFIER_NAME, sticker_nodes.SHAPE_MODIFIER_NAME)
+    return [m for m in (obj.modifiers.get(n) for n in names) if m is not None and m.node_group is not None]
+
+
+def _get_offset(self):
+    from ..utilities import sticker_nodes
+
+    for mod in _sticker_modifiers(self.id_data):
+        try:
+            return sticker_nodes.get_modifier_input(mod, "Offset")
+        except (KeyError, AttributeError):
+            continue
+    return sticker_nodes.DEFAULT_OFFSET
+
+
+def _set_offset(self, value):
+    from ..utilities import sticker_nodes
+
+    obj = self.id_data
+    for mod in _sticker_modifiers(obj):
+        try:
+            sticker_nodes.set_modifier_input(mod, "Offset", value)
+        except (KeyError, AttributeError):
+            continue
+    obj.update_tag()
+
+
 class StickerGridProperties(bpy.types.PropertyGroup):
     has_grid: bpy.props.BoolProperty(name="Has Grid", default=False)
 
@@ -37,6 +83,33 @@ class StickerGridProperties(bpy.types.PropertyGroup):
         unit="LENGTH",
         precision=3,
         update=_redraw_viewports,
+    )
+
+    # Sticker objects: rounding of the selected points (stored per vertex in ``hue_corner_radius``).
+    corner_radius: bpy.props.FloatProperty(
+        name="Corner Radius",
+        description="Round the selected sticker points' corners by this distance (world units, 0 = sharp)",
+        min=0.0,
+        soft_max=1.0,
+        step=1,
+        precision=3,
+        subtype="DISTANCE",
+        unit="LENGTH",
+        get=_get_corner_radius,
+        set=_set_corner_radius,
+    )
+
+    surface_offset: bpy.props.FloatProperty(
+        name="Offset",
+        description="Lift sticker shapes off the surface by this distance (world units) to avoid z-fighting",
+        min=0.0,
+        soft_max=0.1,
+        step=0.1,
+        precision=4,
+        subtype="DISTANCE",
+        unit="LENGTH",
+        get=_get_offset,
+        set=_set_offset,
     )
 
     # Last solve settings, reused by "Recreate from View".

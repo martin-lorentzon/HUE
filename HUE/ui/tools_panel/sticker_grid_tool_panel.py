@@ -4,6 +4,8 @@
 
 from bpy.types import Panel
 
+from ...utilities import sticker_nodes
+from ...utilities.sticker_pen_utilities import resolve_pen_target, selected_corner_radius, sticker_host
 from ..base_panel_info import BasePanelInfo
 
 
@@ -19,6 +21,10 @@ class HUE_PT_sticker_grid_tool_panel(BasePanelInfo, Panel):
         obj = context.active_object
         if obj is None or obj.type != "MESH":
             layout.label(text="Select a mesh object.", icon="INFO")
+            return
+
+        if sticker_host(obj) is not None:
+            self._draw_sticker(context, obj)
             return
 
         props = obj.hue_sticker_grid
@@ -51,6 +57,8 @@ class HUE_PT_sticker_grid_tool_panel(BasePanelInfo, Panel):
             col.operator("hue.select_sticker_grid_faces", icon="RESTRICT_SELECT_OFF")
         col.operator("hue.clear_sticker_grid", icon="TRASH")
 
+        self._draw_pen(context, layout)
+
         info = layout.column(align=True)
         info.scale_y = 0.8
         info.label(text=f"{props.face_count} faces · {props.island_count} island(s) · {props.solve_ms:.0f} ms")
@@ -60,3 +68,45 @@ class HUE_PT_sticker_grid_tool_panel(BasePanelInfo, Panel):
             info.label(text="Wraps around: mark a seam", icon="ERROR")
         elif props.flipped_faces:
             info.label(text=f"Folds on {props.flipped_faces} face(s): mark a seam", icon="ERROR")
+
+    @staticmethod
+    def _draw_pen(context, layout):
+        host, sticker = resolve_pen_target(context.active_object)
+        if host is None:
+            return
+        layout.separator()
+        row = layout.row(align=True)
+        row.scale_y = 1.3
+        row.operator("hue.sticker_pen", text="Sticker Pen", icon="GREASEPENCIL")
+        if sticker is None:
+            return
+
+        props = sticker.hue_sticker_grid
+        col = layout.column(align=True)
+        col.use_property_split = True
+        col.use_property_decorate = False
+        count = selected_corner_radius(sticker)[0]
+        row = col.row(align=True)
+        row.enabled = count > 0
+        row.prop(props, "corner_radius", text=f"Corner Radius ({count})" if count else "Corner Radius")
+        col.prop(props, "surface_offset")
+
+        shape = sticker.modifiers.get(sticker_nodes.SHAPE_MODIFIER_NAME)
+        if shape is not None and shape.node_group is not None:
+            inputs = shape.properties.inputs
+            for name in ("Corner Segments", "Surface Detail"):
+                ident = sticker_nodes.input_identifier(shape.node_group, name)
+                if ident is not None:
+                    col.prop(getattr(inputs, ident), "value", text=name)
+
+        info = layout.column(align=True)
+        info.scale_y = 0.8
+        if not count:
+            info.label(text="Click points with the pen (or select them) to round corners.", icon="INFO")
+        info.label(text=f"Shapes: {sticker.name} (edit like any mesh)", icon="OBJECT_DATA")
+
+    def _draw_sticker(self, context, obj):
+        layout = self.layout
+        host = sticker_host(obj)
+        layout.label(text=f"Sticker on {host.name}", icon="MESH_GRID")
+        self._draw_pen(context, layout)

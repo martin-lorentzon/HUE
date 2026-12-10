@@ -6,11 +6,13 @@
 
 The grid lives on the host mesh as two hidden attributes:
 
-* ``.hue_grid_uv``   (CORNER, FLOAT_VECTOR) — ``(u, v, 0)`` in world units on the surface.
-* ``.hue_grid_face`` (FACE, BOOLEAN)        — which faces belong to the grid area.
+* ``.hue_grid_uv``   (CORNER, FLOAT2) — ``(u, v)`` in world units on the surface.
+* ``.hue_grid_face`` (FACE, BOOLEAN)  — which faces belong to the grid area.
 
-A dot-prefixed ``FLOAT_VECTOR`` keeps the grid out of the UV Maps list (FLOAT2 corner
-attributes always show up there).
+The grid is a UV map (FLOAT2) so modifiers carry it over like any UV: Bevel, for one, scrambles
+other corner attributes on the faces it adds. It shows up in the UV Maps list, but never as the
+active or render map. Older files stored it as ``FLOAT_VECTOR`` ``(u, v, 0)``; that is still read
+(Recreate converts it).
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from mathutils import Vector
 import numpy as np
 
 GRID_UV_ATTR = ".hue_grid_uv"
+GRID_UV_TYPE = "FLOAT2"  # older files: "FLOAT_VECTOR"
 GRID_FACE_ATTR = ".hue_grid_face"
 _TMP_UV_NAME = "HUE_GridSolveTmp"
 
@@ -113,9 +116,10 @@ def read_grid_uv(mesh: bpy.types.Mesh) -> np.ndarray | None:
     attr = mesh.attributes.get(GRID_UV_ATTR)
     if attr is None:
         return None
-    flat = np.empty(len(mesh.loops) * 3, dtype=np.float64)
+    width = 2 if attr.data_type == "FLOAT2" else 3
+    flat = np.empty(len(mesh.loops) * width, dtype=np.float64)
     attr.data.foreach_get("vector", flat)
-    return flat.reshape(-1, 3)[:, :2]
+    return flat.reshape(-1, width)[:, :2]
 
 
 def remove_grid_attributes(mesh: bpy.types.Mesh) -> None:
@@ -497,10 +501,16 @@ def _edge_alignment_angle(
 
 def _write_grid(mesh: bpy.types.Mesh, uv: np.ndarray, mask: np.ndarray) -> None:
     remove_grid_attributes(mesh)
-    uv_attr = mesh.attributes.new(GRID_UV_ATTR, "FLOAT_VECTOR", "CORNER")
-    uv3 = np.zeros((len(uv), 3), dtype=np.float32)
-    uv3[:, :2] = uv
-    uv_attr.data.foreach_set("vector", uv3.ravel())
+    # A new UV map can become the active / render one (always on a mesh without UVs): keep the user's.
+    uvs = mesh.uv_layers
+    active = uvs.active.name if uvs.active else None
+    render = next((u.name for u in uvs if u.active_render), None)
+    uv_attr = mesh.attributes.new(GRID_UV_ATTR, GRID_UV_TYPE, "CORNER")
+    uv_attr.data.foreach_set("vector", np.asarray(uv, dtype=np.float32).ravel())
+    if active is not None:
+        uvs.active = uvs[active]
+    if render is not None:
+        uvs[render].active_render = True
     face_attr = mesh.attributes.new(GRID_FACE_ATTR, "BOOLEAN", "FACE")
     face_attr.data.foreach_set("value", mask)
     mesh.update()
@@ -563,7 +573,10 @@ def read_grid_surface(obj: bpy.types.Object) -> GridSurface | None:
 
 def _read_grid_surface_bmesh(mesh: bpy.types.Mesh) -> GridSurface | None:
     bm = bmesh.from_edit_mesh(mesh)
-    uv_layer = bm.loops.layers.float_vector.get(GRID_UV_ATTR)
+    uv_layer = bm.loops.layers.uv.get(GRID_UV_ATTR)
+    legacy = uv_layer is None
+    if legacy:
+        uv_layer = bm.loops.layers.float_vector.get(GRID_UV_ATTR)
     if uv_layer is None:
         return None
     face_layer = bm.faces.layers.bool.get(GRID_FACE_ATTR) if hasattr(bm.faces.layers, "bool") else None
@@ -579,7 +592,7 @@ def _read_grid_surface_bmesh(mesh: bpy.types.Mesh) -> GridSurface | None:
         for loop in f.loops:
             loop_vert.append(loop.vert.index)
             loop_edge.append(loop.edge.index)
-            val = loop[uv_layer]
+            val = loop[uv_layer] if legacy else loop[uv_layer].uv
             uv.append((val[0], val[1]))
 
     loop_total_arr = np.asarray(loop_total, dtype=np.int64)
@@ -627,7 +640,7 @@ def build_grid_lines(surface: GridSurface, cell_size: float, *, max_lines: int =
 
     minor, axis_lines = [], []
     for axis in (0, 1):
-        segs, is_axis = _contour(tri_pos, tri_uv[:, :, axis], cell)
+        segs, is_axis, _tris = contour_segments(tri_pos, tri_uv[:, :, axis], cell)
         minor.append(segs[~is_axis])
         axis_lines.append(segs[is_axis])
 
@@ -645,14 +658,16 @@ def build_grid_lines(surface: GridSurface, cell_size: float, *, max_lines: int =
 _TRI_EDGES = ((0, 1), (1, 2), (2, 0))
 
 
-def _contour(tri_pos: np.ndarray, f: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
-    """Segments where scalar *f* (T, 3) crosses multiples of *cell*. Returns ((N, 2, 3), is_zero_level)."""
+def contour_segments(tri_pos: np.ndarray, f: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Segments where scalar *f* (T, 3) crosses multiples of *cell*.
+
+    Returns ``((N, 2, 3) end points interpolated from tri_pos, is_zero_level, triangle index)``."""
     k_lo = np.floor(f.min(axis=1) / cell).astype(np.int64) + 1
     k_hi = np.floor(f.max(axis=1) / cell).astype(np.int64)
     count = np.maximum(k_hi - k_lo + 1, 0)
     total = int(count.sum())
     if total == 0:
-        return np.zeros((0, 2, 3)), np.zeros(0, dtype=bool)
+        return np.zeros((0, 2, 3)), np.zeros(0, dtype=bool), np.zeros(0, dtype=np.int64)
 
     t_idx = np.repeat(np.arange(len(f)), count)
     k = k_lo[t_idx] + (np.arange(total) - np.repeat(np.cumsum(count) - count, count))
@@ -673,7 +688,7 @@ def _contour(tri_pos: np.ndarray, f: np.ndarray, cell: float) -> tuple[np.ndarra
     rows = np.arange(total)[:, None]
     segs = points[rows, pick]  # (N, 2, 3)
     valid = crossed.sum(axis=1) == 2
-    return segs[valid], (k == 0)[valid]
+    return segs[valid], (k == 0)[valid], t_idx[valid]
 
 
 def _boundary_segments(topo: _Topology, mask: np.ndarray, lifted: np.ndarray) -> np.ndarray:

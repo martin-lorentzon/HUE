@@ -199,8 +199,10 @@ class TestStatePreserved(_GridCase):
         self.assertTrue(other.select_get())
         bpy.ops.object.mode_set(mode="OBJECT")
 
-        self.assertEqual([u.name for u in me.uv_layers], ["A", "B"])
+        # The grid is a UV map (so modifiers carry it), after the user's and never the active one.
+        self.assertEqual([u.name for u in me.uv_layers], ["A", "B", GRID_UV_ATTR])
         self.assertEqual(me.uv_layers.active_index, 0)
+        self.assertFalse(me.uv_layers[GRID_UV_ATTR].active_render)
         after_uv = np.empty(len(me.loops) * 2)
         me.uv_layers["A"].data.foreach_get("uv", after_uv)
         np.testing.assert_array_equal(before_uv, after_uv)
@@ -211,7 +213,6 @@ class TestStatePreserved(_GridCase):
         other_after = np.empty(len(other.data.loops) * 2)
         other.data.uv_layers[0].data.foreach_get("uv", other_after)
         np.testing.assert_array_equal(other_uv, other_after)
-        self.assertNotIn(GRID_UV_ATTR, [u.name for u in me.uv_layers])
 
     def test_operator_in_edit_mode_with_explicit_view(self):
         obj = self._plane_xz()

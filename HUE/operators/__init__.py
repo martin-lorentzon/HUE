@@ -19,6 +19,7 @@ from . import (
     simple_fill,
     smooth_vertex_colors,
     sticker_grid,
+    sticker_pen,
     symmetrize_vertex_colors,
 )
 
@@ -67,6 +68,8 @@ classes = [
     sticker_grid.HUE_OT_create_sticker_grid,
     sticker_grid.HUE_OT_clear_sticker_grid,
     sticker_grid.HUE_OT_select_sticker_grid_faces,
+
+    sticker_pen.HUE_OT_sticker_pen,
 ]
 
 

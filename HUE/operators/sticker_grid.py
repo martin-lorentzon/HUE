@@ -21,11 +21,16 @@ from ..utilities.sticker_grid_utilities import (
     DEFAULT_VIEW_UP,
     GRID_FACE_ATTR,
     UNWRAP_METHOD_ITEMS,
-    build_grid_lines,
     read_grid_face_mask,
-    read_grid_surface,
     remove_grid_attributes,
     solve_sticker_grid,
+)
+from ..utilities.sticker_pen_utilities import (
+    GridMapper,
+    find_sticker_object,
+    grid_overlay_lines,
+    overlay_lift,
+    sticker_offset,
 )
 from .base_operators import BaseOperator
 
@@ -299,15 +304,18 @@ def _get_entry(obj):
     """Cached ``(key, batches, lines)`` for *obj*, rebuilt on geometry / cell-size / mode changes."""
     props = obj.hue_sticker_grid
     uid = obj.session_uid
-    key = (obj.data.as_pointer(), obj.mode, round(props.cell_size, 9), _geometry_version.get(uid, 0))
+    # Same surface and height as the pen draws on (see sticker_pen_utilities.grid_overlay_lines).
+    lift = overlay_lift(sticker_offset(find_sticker_object(obj)))
+    key = (obj.data.as_pointer(), obj.mode, round(props.cell_size, 9), round(lift, 9), _geometry_version.get(uid, 0))
     cached = _cache.get(uid)
     if cached is not None and cached[0] == key:
         return cached
-    surface = read_grid_surface(obj)
-    if surface is None:
+    try:
+        mapper = GridMapper(obj, bpy.context.view_layer.depsgraph)
+    except ValueError:
         _cache[uid] = (key, [], None)
         return _cache[uid]
-    lines = build_grid_lines(surface, props.cell_size)
+    lines = grid_overlay_lines(mapper, props.cell_size, lift)
     batches = []
     shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
     for arr, color, width in (

@@ -18,6 +18,7 @@ from . import (
     reset_vertex_colors,
     simple_fill,
     smooth_vertex_colors,
+    sticker_grid,
     symmetrize_vertex_colors,
 )
 
@@ -62,15 +63,21 @@ classes = [
     attribute_transfer.HUE_OT_attribute_transfer,
 
     symmetrize_vertex_colors.HUE_OT_symmetrize_vertex_colors,
+
+    sticker_grid.HUE_OT_create_sticker_grid,
+    sticker_grid.HUE_OT_clear_sticker_grid,
+    sticker_grid.HUE_OT_select_sticker_grid_faces,
 ]
 
 
 def register():
     for cls in classes:
         bpy.utils.register_class(cls)
+    sticker_grid.register_overlay()
 
 
 def unregister():
     pick_color.cancel_running()
+    sticker_grid.unregister_overlay()
     for cls in classes:
         bpy.utils.unregister_class(cls)

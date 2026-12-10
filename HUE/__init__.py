@@ -10,7 +10,7 @@ bl_info = {
     "description": "A set of tools to make vertex painting easier",
     "author": "Fardreamer Labs, Martin Lorentzon",
     "version": (1, 2, 2),
-    "blender": (4, 2, 0),
+    "blender": (5, 3, 0),
     "location": "3D Viewport > Sidebar > HUE",
     "doc_url": "https://github.com/Fardreamer-Labs/HUE",
     "tracker_url": "https://github.com/Fardreamer-Labs/HUE/issues",

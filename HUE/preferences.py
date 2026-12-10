@@ -26,6 +26,7 @@ _SHORTCUT_OPERATORS = [
     ("Color Adjustments", "hue.color_adjustments"),
     ("Attribute Transfer", "hue.attribute_transfer"),
     ("Symmetrize Colors", "hue.symmetrize_vertex_colors"),
+    ("Create Sticker Grid", "hue.create_sticker_grid"),
 ]
 
 

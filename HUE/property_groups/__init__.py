@@ -15,6 +15,7 @@ from . import (
     random_color_tool_properties,
     simple_fill_tool_properties,
     smooth_tool_properties,
+    sticker_grid_properties,
     symmetrize_tool_properties,
 )
 
@@ -29,6 +30,7 @@ classes = [
     color_adjustments_tool_properties.ColorAdjustmentsToolProperties,
     attribute_transfer_tool_properties.AttributeTransferToolProperties,
     symmetrize_tool_properties.SymmetrizeToolProperties,
+    sticker_grid_properties.StickerGridProperties,
 ]
 
 
@@ -57,6 +59,9 @@ def register():
     bpy.types.Scene.hue_symmetrize_tool = bpy.props.PointerProperty(
         type=symmetrize_tool_properties.SymmetrizeToolProperties)
 
+    bpy.types.Object.hue_sticker_grid = bpy.props.PointerProperty(
+        type=sticker_grid_properties.StickerGridProperties)
+
     # Same key the .gpl importer writes, so imported layouts show up here.
     bpy.types.Palette.hue_columns = bpy.props.IntProperty(
         name="Columns",
@@ -66,6 +71,7 @@ def register():
 
 def unregister():
     del bpy.types.Palette.hue_columns
+    del bpy.types.Object.hue_sticker_grid
 
     for cls in classes:
         bpy.utils.unregister_class(cls)
